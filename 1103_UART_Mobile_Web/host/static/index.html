@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<title>DHT11 环境监测</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100dvh;
+    background:
+      radial-gradient(1100px 560px at 12% -8%, rgba(34,211,238,.13), transparent 62%),
+      radial-gradient(860px 480px at 92% 108%, rgba(167,139,250,.15), transparent 62%),
+      linear-gradient(162deg,#05070d 0%,#080d18 55%,#0b1220 100%);
+    color:#e2e8f0;
+    font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    padding:18px 14px 30px;
+    display:flex;justify-content:center;
+  }
+  .shell{width:100%;max-width:540px}
+
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+  h1{font-size:16px;font-weight:600;letter-spacing:.10em;margin:0;color:#dbeafe}
+  h1 small{display:block;font-size:10px;letter-spacing:.18em;color:#64748b;font-weight:400;margin-top:4px}
+  .clock{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#7dd3fc;text-align:right;line-height:1.5}
+
+  .badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  .badge{
+    font-size:11px;letter-spacing:.06em;padding:5px 11px;border-radius:999px;
+    border:1px solid rgba(148,163,184,.25);background:rgba(148,163,184,.08);color:#94a3b8;
+    transition:.25s;
+  }
+  .badge.ok{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.12);color:#86efac}
+  .badge.warn{border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.12);color:#fcd34d}
+  .badge.bad{border-color:rgba(248,113,113,.5);background:rgba(248,113,113,.13);color:#fca5a5}
+  .badge.wait{border-color:rgba(148,163,184,.28);background:rgba(148,163,184,.07);color:#94a3b8}
+
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  .card{
+    position:relative;overflow:hidden;border-radius:18px;padding:18px 16px 16px;
+    background:linear-gradient(160deg,rgba(255,255,255,.055),rgba(255,255,255,.015));
+    border:1px solid rgba(148,163,184,.14);
+    box-shadow:0 10px 30px -18px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .card::after{
+    content:"";position:absolute;inset:auto -30% -55% -30%;height:120px;filter:blur(38px);opacity:.5;
+    background:radial-gradient(circle, currentColor, transparent 70%);
+  }
+  .card.temp{color:#fb923c}
+  .card.hum{color:#38bdf8}
+  .card .label{font-size:11px;letter-spacing:.2em;color:#94a3b8;position:relative;z-index:1}
+  .card .value{
+    display:flex;align-items:baseline;gap:4px;margin-top:10px;position:relative;z-index:1;
+    font-family:ui-monospace,"SF Mono",Consolas,monospace;font-variant-numeric:tabular-nums;
+  }
+  .card .value span{
+    font-size:54px;font-weight:600;line-height:1;letter-spacing:-.03em;
+    color:#f8fafc;text-shadow:0 0 26px currentColor;
+  }
+  .card .value i{font-style:normal;font-size:16px;color:currentColor;opacity:.9}
+  .card .sub{margin-top:8px;font-size:11px;color:#64748b;position:relative;z-index:1}
+
+  .panel{
+    border-radius:18px;padding:14px 14px 8px;
+    background:linear-gradient(160deg,rgba(255,255,255,.04),rgba(255,255,255,.012));
+    border:1px solid rgba(148,163,184,.13);
+    box-shadow:0 10px 30px -20px rgba(0,0,0,.9);
+  }
+  .panel h2{
+    margin:0 0 6px;font-size:11px;font-weight:500;letter-spacing:.18em;color:#64748b;
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .panel h2 em{font-style:normal;color:#475569;letter-spacing:.04em}
+  #chart{display:block;width:100%;height:150px}
+
+  .meta{
+    display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:14px 0 4px;
+    font-size:12px;
+  }
+  .meta div{display:flex;justify-content:space-between;gap:8px;
+    padding:9px 12px;border-radius:12px;background:rgba(148,163,184,.055);
+    border:1px solid rgba(148,163,184,.09)}
+  .meta span{color:#64748b}
+  .meta b{color:#cbd5e1;font-family:ui-monospace,Consolas,monospace;font-weight:500}
+
+  .actions{margin-top:16px}
+  button{
+    width:100%;padding:15px;border-radius:15px;border:1px solid rgba(56,189,248,.35);
+    background:linear-gradient(120deg,rgba(14,165,233,.9),rgba(99,102,241,.9));
+    color:#f8fafc;font-size:14px;letter-spacing:.1em;font-weight:600;cursor:pointer;
+    box-shadow:0 12px 30px -14px rgba(14,165,233,.85);
+    transition:transform .12s, filter .2s;
+    font-family:inherit;
+  }
+  button:active{transform:scale(.985)}
+  button:disabled{filter:grayscale(.6) brightness(.75);cursor:not-allowed}
+  .syncmsg{
+    margin-top:10px;min-height:20px;font-size:12px;text-align:center;
+    color:#94a3b8;letter-spacing:.03em;transition:.2s;
+  }
+  .syncmsg.ok{color:#86efac}
+  .syncmsg.bad{color:#fca5a5}
+  .syncmsg.warn{color:#fcd34d}
+
+  .foot{margin-top:16px;font-size:10.5px;color:#475569;line-height:1.7;letter-spacing:.03em}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header>
+    <h1>DHT11 环境监测<small>USART / HTTP GATEWAY</small></h1>
+    <div class="clock" id="clock">--:--:--</div>
+  </header>
+
+  <div class="badges">
+    <span class="badge wait" id="bConn">连接检测中</span>
+    <span class="badge wait" id="bSensor">采集状态</span>
+    <span class="badge wait" id="bStale">数据时效</span>
+  </div>
+
+  <div class="cards">
+    <div class="card temp">
+      <div class="label">温度</div>
+      <div class="value"><span id="temp">--</span><i>&deg;C</i></div>
+      <div class="sub" id="tempSub">等待有效样本</div>
+    </div>
+    <div class="card hum">
+      <div class="label">湿度</div>
+      <div class="value"><span id="hum">--</span><i>%RH</i></div>
+      <div class="sub" id="humSub">等待有效样本</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>最近趋势 <em id="histInfo">0 样本</em></h2>
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="meta">
+    <div><span>数据时间</span><b id="rxTime">--</b></div>
+    <div><span>样本序号</span><b id="seq">--</b></div>
+    <div><span>串口</span><b id="port">--</b></div>
+    <div><span>服务器时间</span><b id="srvTime">--</b></div>
+  </div>
+
+  <div class="actions">
+    <button id="syncBtn" type="button">校准开发板时间</button>
+    <div class="syncmsg" id="syncMsg">校时使用电脑本地时间，须等设备返回 TIME 确认</div>
+  </div>
+
+  <div class="foot">
+    数据来自板载 DHT11，经 USART1 上传到电脑缓存；本页每秒读取缓存，不会重新打开串口。
+    超过 7 秒无有效样本即标记过期。电脑接收时间与开发板软件时钟是两件事。
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var syncPending = false;
+  var lastSyncShown = 0;
+
+  function fmt1(v) {
+    if (v === null || v === undefined || isNaN(v)) return "--";
+    return Number(v).toFixed(1);
+  }
+
+  function setBadge(el, text, cls) {
+    el.textContent = text;
+    el.className = "badge " + cls;
+  }
+
+  function setMsg(text, cls) {
+    var el = $("syncMsg");
+    el.textContent = text;
+    el.className = "syncmsg " + (cls || "");
+  }
+
+  // ---------- 趋势图 ----------
+  function drawChart(hist) {
+    var c = $("chart");
+    var dpr = window.devicePixelRatio || 1;
+    var w = c.clientWidth || 320;
+    var h = c.clientHeight || 150;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+    }
+    var ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // 网格
+    ctx.strokeStyle = "rgba(148,163,184,.10)";
+    ctx.lineWidth = 1;
+    for (var i = 0; i <= 4; i++) {
+      var y = Math.round((h - 16) * i / 4) + 4;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    if (!hist || hist.length < 2) {
+      ctx.fillStyle = "rgba(100,116,139,.8)";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("样本不足，等待更多数据", w / 2, h / 2);
+      return;
+    }
+
+    var pts = hist.slice(-60);
+    var tMin = Infinity, tMax = -Infinity, hMin = Infinity, hMax = -Infinity;
+    for (var k = 0; k < pts.length; k++) {
+      var p = pts[k];
+      if (p.temp < tMin) tMin = p.temp;
+      if (p.temp > tMax) tMax = p.temp;
+      if (p.hum < hMin) hMin = p.hum;
+      if (p.hum > hMax) hMax = p.hum;
+    }
+    function scale(v, lo, hi) {
+      if (!isFinite(lo) || !isFinite(hi) || hi - lo < 0.5) { lo -= 0.5; hi += 0.5; }
+      var r = (v - lo) / (hi - lo);
+      return 10 + (1 - Math.max(0, Math.min(1, r))) * (h - 24);
+    }
+
+    function line(key, lo, hi, color) {
+      ctx.beginPath();
+      for (var i2 = 0; i2 < pts.length; i2++) {
+        var x = 6 + (w - 12) * i2 / (pts.length - 1);
+        var y = scale(pts[i2][key], lo, hi);
+        if (i2 === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      // 末点
+      var lx = 6 + (w - 12) * (pts.length - 1) / (pts.length - 1);
+      var ly = scale(pts[pts.length - 1][key], lo, hi);
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+
+    line("temp", tMin, tMax, "#fb923c");
+    line("hum", hMin, hMax, "#38bdf8");
+  }
+
+  // ---------- 渲染 ----------
+  var SYNC = {
+    idle:    ["", ""],
+    queued:  ["已排队，等待设备确认…（202 只表示排队）", "warn"],
+    ok:      ["校时成功：设备已返回 TIME,OK", "ok"],
+    invalid: ["设备拒绝：日期包非法（TIME,INVALID）", "bad"],
+    timeout: ["超时：3 秒内未收到确认", "warn"],
+    error:   ["校时出错", "bad"]
+  };
+
+  function render(d) {
+    $("temp").textContent = fmt1(d.temp);
+    $("hum").textContent = fmt1(d.hum);
+
+    var connected = !!d.connected;
+    setBadge($("bConn"), connected ? "串口已连接" : "串口已断开", connected ? "ok" : "bad");
+
+    var sText = "等待采样", sCls = "wait";
+    if (d.sensor_status === "ok") { sText = "采集正常"; sCls = "ok"; }
+    else if (d.sensor_status === "err") {
+      sText = "采集异常" + (d.last_error ? "·代码" + d.last_error : "");
+      sCls = "bad";
+    }
+    setBadge($("bSensor"), sText, sCls);
+
+    if (!connected) { setBadge($("bStale"), "无数据", "bad"); }
+    else if (d.stale) { setBadge($("bStale"), "数据过期", "warn"); }
+    else { setBadge($("bStale"), "数据新鲜", "ok"); }
+
+    $("rxTime").textContent = d.rx_time || "--";
+    $("seq").textContent = (d.seq === null || d.seq === undefined) ? "--" : d.seq;
+    $("port").textContent = d.port || "--";
+    $("srvTime").textContent = (d.server_time || "--").slice(11);
+
+    if (d.temp === null || d.temp === undefined) {
+      $("tempSub").textContent = connected ? "尚未收到有效样本" : "设备未连接";
+      $("humSub").textContent = connected ? "尚未收到有效样本" : "设备未连接";
+    } else {
+      var age = d.age_sec === null || d.age_sec === undefined ? "?" : d.age_sec;
+      $("tempSub").textContent = "有效样本，已过 " + age + " 秒";
+      $("humSub").textContent = "有效样本，已过 " + age + " 秒";
+    }
+
+    var hist = d.history || [];
+    $("histInfo").textContent = hist.length + " 样本";
+    drawChart(hist);
+
+    if (d.sync && d.sync.state) {
+      var m = SYNC[d.sync.state] || ["", ""];
+      if (d.sync.state !== "idle") {
+        setMsg(d.sync.msg ? (m[0] + "｜" + d.sync.msg) : m[0], m[1]);
+        lastSyncShown = Date.now();
+        if (d.sync.state !== "queued") syncPending = false;
+        $("syncBtn").disabled = (d.sync.state === "queued");
+      } else {
+        if (d.sync.msg) { setMsg(d.sync.msg, "warn"); }
+        else if (Date.now() - lastSyncShown > 6000) {
+          setMsg("校时使用电脑本地时间，须等设备返回 TIME 确认", "");
+        }
+        $("syncBtn").disabled = false;
+      }
+    } else {
+      $("syncBtn").disabled = false;
+    }
+  }
+
+  // ---------- 轮询 ----------
+  function tick() {
+    fetch("/api/data", { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        $("clock").textContent = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+        render(d);
+      })
+      .catch(function () {
+        setBadge($("bConn"), "服务不可用", "bad");
+        setBadge($("bStale"), "数据不可用", "bad");
+        setMsg("无法连接上位机服务，请检查服务是否运行", "bad");
+      })
+      .then(function () { setTimeout(tick, 1000); });
+  }
+
+  // ---------- 校时 ----------
+  $("syncBtn").addEventListener("click", function () {
+    if (syncPending) return;
+    syncPending = true;
+    var btn = $("syncBtn");
+    btn.disabled = true;
+    setMsg("已发送校时请求，等待上位机排队…", "warn");
+
+    fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (r.status === 202) {
+            setMsg("已排队（HTTP 202）。等待设备 TIME 确认…", "warn");
+          } else {
+            syncPending = false;
+            btn.disabled = false;
+            setMsg("请求未被接受：" + (j.error || ("HTTP " + r.status)), "bad");
+          }
+        });
+      })
+      .catch(function () {
+        syncPending = false;
+        btn.disabled = false;
+        setMsg("请求失败，服务不可用", "bad");
+      });
+  });
+
+  window.addEventListener("resize", function () {
+    // 尺寸变化时由下一次轮询重绘
+  });
+
+  tick();
+})();
+</script>
+</body>
+</html>
